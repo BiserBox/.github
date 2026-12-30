@@ -1,0 +1,20 @@
+# Este repositorio se revisa con el mismo workflow que comparte.
+name: Seguridad
+
+on:
+  pull_request:
+  schedule:
+    # Lunes a las 6:00 a. m. en Colombia.
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seguridad:
+    uses: ./.github/workflows/seguridad.yml
