@@ -6,7 +6,7 @@
 #     seguridad:
 #       permissions:
 #         contents: read
-#       uses: BiserBox/.github/.github/workflows/seguridad.yml@<commit> # main
+#       uses: BiserBox/.github/.github/workflows/seguridad.yml@<commit> # v1.0.0
 #
 # Es un solo job a propósito: GitHub cobra cada job por minuto completo.
 name: Seguridad compartida
@@ -63,6 +63,8 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           VERSION: 1.7.12
+          # Solo errores y avisos de los scripts, sin sugerencias de estilo.
+          SHELLCHECK_OPTS: --severity=warning
           SUMA: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
         run: |
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
