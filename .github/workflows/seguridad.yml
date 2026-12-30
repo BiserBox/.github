@@ -1,0 +1,79 @@
+# Revisión de seguridad que usan todos los repositorios de BiserBox. Se cambia aquí una vez y no en cada uno.
+#
+# Un repositorio la usa así, siempre fijada a un commit (Dependabot propone la actualización):
+#
+#   jobs:
+#     seguridad:
+#       permissions:
+#         contents: read
+#       uses: BiserBox/.github/.github/workflows/seguridad.yml@<commit> # main
+#
+# Es un solo job a propósito: GitHub cobra cada job por minuto completo.
+name: Seguridad compartida
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    name: Dependencias, secretos y workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código con su historial
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Cada revisión corre aunque la anterior falle, para ver todos los problemas de una vez.
+      - name: Trivy (dependencias, secretos y configuración)
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          # Lo que todavía no tiene arreglo no frena a nadie: no habría nada que hacer.
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+      # Trivy mira cómo quedaron los archivos. Gitleaks mira cada commit: un secreto borrado después sigue en el historial.
+      - name: Gitleaks (secretos en los commits)
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 8.30.1
+          SUMA: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE: ${{ github.event.pull_request.base.sha }}
+          CABEZA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${VERSION}/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "${SUMA}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          # En un PR, solo sus commits. En la revisión semanal, todo el historial.
+          if [ -n "$BASE" ]; then rango="$BASE..$CABEZA"; else rango="--all"; fi
+          "$RUNNER_TEMP/gitleaks" git . --log-opts="$rango" --redact=100 --no-banner --verbose
+
+      - name: Actionlint (errores en los workflows)
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 1.7.12
+          SUMA: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "${SUMA}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: Zizmor (seguridad de los workflows)
+        if: ${{ !cancelled() }}
+        uses: zizmorcore/zizmor-action@1e39f8d373aa54ec2f761ee0c382a90848d21b38 # v0.10.0
+        with:
+          min-severity: medium
+          # La pestaña Security no existe en repositorios privados del plan gratuito.
+          advanced-security: false

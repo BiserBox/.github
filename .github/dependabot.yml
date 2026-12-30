@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Espera una semana: una versión robada casi siempre se descubre en los primeros días.
+    cooldown:
+      default-days: 7
+    groups:
+      acciones:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
